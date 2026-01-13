@@ -1,0 +1,369 @@
+#include "pico_mqtt_relay_client.h"
+#include <ArduinoJson.h>
+#include <PicoMQTT/incoming_packet.h>
+
+// Relay pin configuration for ESP8266 (NodeMCU)
+constexpr int RELAY_PINS[MAX_RELAYS] = {
+    5,   // Relay 0 - D1
+    4,   // Relay 1 - D2
+    0,   // Relay 2 - D3
+    2,   // Relay 3 - D4
+    14,  // Relay 4 - D5
+    12,  // Relay 5 - D6
+    13,  // Relay 6 - D7
+    15   // Relay 7 - D8
+};
+
+PicoMqttRelayClient::PicoMqttRelayClient()
+    : mqttClient(nullptr),
+      isInitialized(false),
+      isConnected(false),
+      lastConnectTime(0),
+      lastReconnectAttempt(0),
+      lastStatusTime(0),
+      brokerIp(MQTT_BROKER_IP),
+      brokerPort(MQTT_BROKER_PORT),
+      clientId(MQTT_CLIENT_ID_RELAY),
+      username(MQTT_USERNAME),
+      password(MQTT_PASSWORD),
+      commandCallback(nullptr) {
+     
+    // Initialize relay pins
+    for (int i = 0; i < MAX_RELAYS; i++) {
+        pinMode(RELAY_PINS[i], OUTPUT);
+        digitalWrite(RELAY_PINS[i], HIGH);  // Start with all relays OFF (active LOW)
+        relayStates[i] = false;
+        relayEndTimes[i] = 0;
+    }
+}
+
+PicoMqttRelayClient::~PicoMqttRelayClient() {
+    if (mqttClient) {
+        delete mqttClient;
+    }
+}
+
+bool PicoMqttRelayClient::initialize(const String& brokerIp, uint16_t brokerPort,
+                                     const String& clientId, const String& username,
+                                     const String& password) {
+    if (isInitialized) {
+        return true;
+    }
+    
+    Serial.println("Initializing PicoMQTT Relay Client...");
+    
+    // Store connection settings
+    this->brokerIp = brokerIp;
+    this->brokerPort = brokerPort;
+    this->clientId = clientId;
+    this->username = username;
+    this->password = password;
+    
+    // Initialize PicoMQTT client
+    mqttClient = new PicoMQTT::Client(brokerIp.c_str(), brokerPort);
+    
+    isInitialized = true;
+    Serial.println("PicoMQTT Relay Client initialized successfully");
+    
+    return true;
+}
+
+void PicoMqttRelayClient::update() {
+    if (!isInitialized || !mqttClient) {
+        return;
+    }
+
+    // Check if we're still connected to the broker
+    bool currentlyConnected = mqttClient->connected();
+    
+    if (isConnected && !currentlyConnected) {
+        Serial.println("⚠️  MQTT connection lost! Attempting to reconnect...");
+        isConnected = false;
+    }
+
+    // Handle MQTT client operations
+    mqttClient->loop();
+
+    // Handle reconnection logic
+    if (!isConnected && (millis() - lastReconnectAttempt > MQTT_RECONNECT_DELAY)) {
+        Serial.println("🔄 Attempting MQTT reconnection...");
+        attemptConnection();
+        lastReconnectAttempt = millis();
+    }
+
+    // Check relay timers for pulse commands
+    checkRelayTimers();
+
+    // Check for relay commands (diagnostic)
+    checkForRelayCommands();
+
+    // Periodic status updates
+    if (isConnected && (millis() - lastStatusTime > MQTT_PUBLISH_INTERVAL)) {
+        publishSystemStatus();
+        lastStatusTime = millis();
+    }
+}
+
+bool PicoMqttRelayClient::isConnectedToBroker() const {
+    return isConnected;
+}
+
+String PicoMqttRelayClient::getStatusString() const {
+    String status = "=== PicoMQTT Relay Client Status ===\n";
+    status += "Initialized: " + String(isInitialized ? "Yes" : "No") + "\n";
+    status += "Connected: " + String(isConnected ? "Yes" : "No") + "\n";
+    status += "WiFi Status: " + String(WiFi.status() == WL_CONNECTED ? "Connected" : "Disconnected") + "\n";
+    if (WiFi.status() == WL_CONNECTED) {
+        status += "WiFi IP: " + WiFi.localIP().toString() + "\n";
+    }
+    status += "Client ID: " + clientId + "\n";
+    status += "Broker: " + brokerIp + ":" + String(brokerPort) + "\n";
+    status += "Last Connect: " + String(lastConnectTime) + "ms\n";
+    return status;
+}
+
+void PicoMqttRelayClient::setCommandCallback(RelayCommandCallback callback) {
+    commandCallback = callback;
+}
+
+bool PicoMqttRelayClient::isReady() const {
+    return isInitialized && isConnected;
+}
+
+void PicoMqttRelayClient::publishRelayStatus(uint8_t relayIndex, bool state) {
+    if (!isConnected || !mqttClient) {
+        return;
+    }
+    
+    JsonDocument doc;
+    doc["relay_index"] = relayIndex;
+    doc["state"] = state;
+    doc["timestamp"] = getMqttTimestamp();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish using PicoMQTT
+    mqttClient->publish(MQTT_TOPIC_RELAYS_STATUS, payload);
+}
+
+unsigned long PicoMqttRelayClient::getLastConnectTime() const {
+    return lastConnectTime;
+}
+
+String PicoMqttRelayClient::getClientId() const {
+    return clientId;
+}
+
+String PicoMqttRelayClient::getBrokerIp() const {
+    return brokerIp;
+}
+
+uint16_t PicoMqttRelayClient::getBrokerPort() const {
+    return brokerPort;
+}
+
+void PicoMqttRelayClient::checkRelayTimers() {
+    unsigned long currentTime = millis();
+    
+    for (int i = 0; i < MAX_RELAYS; i++) {
+        if (relayEndTimes[i] > 0 && currentTime >= relayEndTimes[i]) {
+            // Timer expired, turn off relay
+            setRelayState(i, false);
+            relayEndTimes[i] = 0;
+            Serial.printf("Relay %u pulse complete\n", i);
+            
+            // Publish status update
+            publishRelayStatus(i, false);
+        }
+    }
+}
+
+void PicoMqttRelayClient::setRelayState(uint8_t relayIndex, bool state) {
+    if (relayIndex >= MAX_RELAYS) {
+        Serial.printf("Invalid relay index: %u\n", relayIndex);
+        return;
+    }
+    
+    digitalWrite(RELAY_PINS[relayIndex], state ? LOW : HIGH);  // Relays are active LOW
+    relayStates[relayIndex] = state;
+    Serial.printf("Relay %u: %s\n", relayIndex, state ? "ON" : "OFF");
+}
+
+bool PicoMqttRelayClient::getRelayState(uint8_t relayIndex) const {
+    if (relayIndex >= MAX_RELAYS) {
+        return false;
+    }
+    return relayStates[relayIndex];
+}
+
+bool PicoMqttRelayClient::checkAndFixConnection() {
+    if (!isConnected) {
+        attemptConnection();
+        return false;
+    }
+    return true;
+}
+
+void PicoMqttRelayClient::attemptConnection() {
+    if (!mqttClient) {
+        Serial.println("MQTT client not initialized");
+        return;
+    }
+    
+    // Check if WiFi is connected before attempting MQTT connection
+    if (WiFi.status() != WL_CONNECTED) {
+        Serial.println("❌ WiFi not connected, cannot establish MQTT connection");
+        isConnected = false;
+        return;
+    }
+    
+    Serial.println("Attempting MQTT connection...");
+    Serial.printf("Broker: %s:%d\n", brokerIp.c_str(), brokerPort);
+    Serial.printf("Client ID: %s\n", clientId.c_str());
+    
+    // Connect to broker with proper error handling
+    bool connected = mqttClient->connect(
+        brokerIp.c_str(),
+        brokerPort,
+        clientId.c_str(),
+        username.c_str(),
+        password.c_str()
+    );
+    
+    if (connected) {
+        isConnected = true;
+        lastConnectTime = millis();
+        Serial.println("✅ MQTT connected successfully");
+        
+        // Set up subscription after connection
+        Serial.println("📡 Setting up MQTT subscription...");
+        bool subSuccess = mqttClient->subscribe(MQTT_TOPIC_RELAYS_CONTROL,
+            [this](char * topic, PicoMQTT::IncomingPacket & packet) {
+                Serial.println("🎯 Subscription callback triggered!");
+                handleRelayCommand(topic, packet);
+            }
+        );
+
+        if (subSuccess) {
+            Serial.println("✅ Subscribed to relay control topic");
+            Serial.printf("📋 Subscribed to topic: %s\n", MQTT_TOPIC_RELAYS_CONTROL);
+        } else {
+            Serial.println("❌ Failed to subscribe to relay control topic");
+            Serial.println("💡 This could indicate a connection issue or broker problem");
+        }
+        
+        // Publish connection status
+        publishSystemStatus();
+    } else {
+        Serial.println("❌ MQTT connection failed");
+        Serial.println("💡 Check broker IP, credentials, and network connection");
+        isConnected = false;
+    }
+}
+
+void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet) {
+    Serial.printf("🚀 Received relay command in topic '%s':\n", topic);
+
+    // Parse JSON from the packet
+    JsonDocument json;
+    DeserializationError error = deserializeJson(json, packet);
+
+    if (error) {
+        Serial.print("❌ JSON parsing failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+    // Extract command fields
+    uint8_t relayIndex = json["relay_index"];
+    uint32_t durationMs = json["duration_ms"];
+    uint8_t command = json["command"];
+
+    Serial.printf("✅ Command parsed: index=%u, duration=%ums, cmd=%u\n",
+                 relayIndex, durationMs, command);
+
+    // Validate and execute command
+    if (relayIndex < MAX_RELAYS || relayIndex == RELAY_INDEX_ALL) {
+        Serial.println("🔧 Executing relay command...");
+        
+        if (commandCallback) {
+            Serial.println("📞 Calling command callback...");
+            commandCallback(relayIndex, durationMs, command);
+        } else {
+            Serial.println("⚠️  No command callback set!");
+        }
+
+        // Update local state
+        if (relayIndex == RELAY_INDEX_ALL) {
+            Serial.println("🔄 Controlling ALL relays");
+            for (int i = 0; i < MAX_RELAYS; i++) {
+                updateRelayState(i, durationMs, command);
+            }
+        } else {
+            Serial.printf("🔄 Controlling relay %u\n", relayIndex);
+            updateRelayState(relayIndex, durationMs, command);
+        }
+    } else {
+        Serial.printf("❌ Invalid relay index: %u\n", relayIndex);
+    }
+}
+
+void PicoMqttRelayClient::updateRelayState(uint8_t relayIndex, uint32_t durationMs, uint8_t command) {
+    switch (command) {
+        case CMD_OFF:
+            setRelayState(relayIndex, false);
+            relayEndTimes[relayIndex] = 0;
+            break;
+        case CMD_ON:
+            setRelayState(relayIndex, true);
+            relayEndTimes[relayIndex] = 0;  // No timeout
+            break;
+        case CMD_PULSE:
+            if (durationMs > 0) {
+                setRelayState(relayIndex, true);
+                relayEndTimes[relayIndex] = millis() + durationMs;
+                Serial.printf("Pulse relay %u for %u ms\n", relayIndex, durationMs);
+            } else {
+                setRelayState(relayIndex, false);
+            }
+            break;
+    }
+    
+    // Publish status update
+    publishRelayStatus(relayIndex, relayStates[relayIndex]);
+}
+
+void PicoMqttRelayClient::publishSystemStatus() {
+    if (!isConnected || !mqttClient) {
+        return;
+    }
+
+    JsonDocument doc;
+    doc["status"] = "connected";
+    doc["client_id"] = clientId;
+    doc["timestamp"] = getMqttTimestamp();
+    doc["free_heap"] = ESP.getFreeHeap();
+    doc["uptime"] = millis() / 1000;
+
+    String payload;
+    serializeJson(doc, payload);
+
+    mqttClient->publish(MQTT_TOPIC_SYSTEM_STATUS, payload);
+}
+
+// Add a method to manually check for relay commands as a fallback
+void PicoMqttRelayClient::checkForRelayCommands() {
+    // Check if we have a stable connection
+    if (!isConnected || !mqttClient || !mqttClient->connected()) {
+        return;
+    }
+
+    // For PicoMQTT, the subscription callback should handle incoming messages
+    // This method serves as a diagnostic check
+    static unsigned long lastCheck = 0;
+    if (millis() - lastCheck > 10000) { // Check every 10 seconds
+        lastCheck = millis();
+        Serial.println("🔍 Relay command check - waiting for messages...");
+    }
+}
