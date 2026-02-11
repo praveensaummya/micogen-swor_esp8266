@@ -2,18 +2,6 @@
 #include <ArduinoJson.h>
 #include <PicoMQTT/incoming_packet.h>
 
-// Relay pin configuration for ESP8266 (NodeMCU)
-constexpr int RELAY_PINS[MAX_RELAYS] = {
-    5,   // Relay 0 - D1
-    4,   // Relay 1 - D2
-    0,   // Relay 2 - D3
-    2,   // Relay 3 - D4
-    14,  // Relay 4 - D5
-    12,  // Relay 5 - D6
-    13,  // Relay 6 - D7
-    15   // Relay 7 - D8
-};
-
 PicoMqttRelayClient::PicoMqttRelayClient()
     : mqttClient(nullptr),
       isInitialized(false),
@@ -27,11 +15,9 @@ PicoMqttRelayClient::PicoMqttRelayClient()
       username(MQTT_USERNAME),
       password(MQTT_PASSWORD),
       commandCallback(nullptr) {
-     
-    // Initialize relay pins
+    
+    // Initialize relay state tracking arrays
     for (int i = 0; i < MAX_RELAYS; i++) {
-        pinMode(RELAY_PINS[i], OUTPUT);
-        digitalWrite(RELAY_PINS[i], HIGH);  // Start with all relays OFF (active LOW)
         relayStates[i] = false;
         relayEndTimes[i] = 0;
     }
@@ -43,9 +29,10 @@ PicoMqttRelayClient::~PicoMqttRelayClient() {
     }
 }
 
-bool PicoMqttRelayClient::initialize(const String& brokerIp, uint16_t brokerPort,
-                                     const String& clientId, const String& username,
-                                     const String& password) {
+bool PicoMqttRelayClient::initialize(
+    const String& brokerIp, uint16_t brokerPort,
+    const String& clientId, const String& username,
+    const String& password) {
     if (isInitialized) {
         return true;
     }
@@ -185,7 +172,10 @@ void PicoMqttRelayClient::setRelayState(uint8_t relayIndex, bool state) {
         return;
     }
     
-    digitalWrite(RELAY_PINS[relayIndex], state ? LOW : HIGH);  // Relays are active LOW
+    // Use callback if available for hardware control
+    if (commandCallback) {
+        commandCallback(relayIndex, 0, state ? CMD_ON : CMD_OFF);
+    }
     relayStates[relayIndex] = state;
     Serial.printf("Relay %u: %s\n", relayIndex, state ? "ON" : "OFF");
 }

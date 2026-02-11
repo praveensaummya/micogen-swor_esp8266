@@ -130,17 +130,17 @@ void checkRelayTimers() {
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
-        
+
   // Set all PCF8574 pins to INPUT mode
- for(int i=0; i<8; i++) {
-    pcf8574.pinMode(i, OUTPUT);
-  }
- Serial.print("Initializing PCF8574...");
-  if (pcf8574.begin()){
-    Serial.println("OK");
-  } else {
-    Serial.println("NO");
-  }
+//  for(int i=0; i<8; i++) {
+//     pcf8574.pinMode(i, OUTPUT);
+//   }
+//  Serial.print("Initializing PCF8574...");
+//   if (pcf8574.begin()){
+//     Serial.println("OK");
+//   } else {
+//     Serial.println("NO");
+//   }
 
 
 
