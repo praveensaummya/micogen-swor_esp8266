@@ -1,6 +1,10 @@
 #include <Arduino.h>
 #include "pico_mqtt_relay_client.h"
 #include "relay_command.h"
+#include "PCF8574.h"
+
+
+PCF8574 pcf8574(0x20);
 
 // Relay configuration
 // GPIO pins for ESP8266 (NodeMCU)
@@ -126,6 +130,20 @@ void checkRelayTimers() {
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
+        
+  // Set all PCF8574 pins to INPUT mode
+ for(int i=0; i<8; i++) {
+    pcf8574.pinMode(i, OUTPUT);
+  }
+ Serial.print("Initializing PCF8574...");
+  if (pcf8574.begin()){
+    Serial.println("OK");
+  } else {
+    Serial.println("NO");
+  }
+
+
+
     Serial.println("\n=== ESP8266 Suvo Relay Controller ===");
     
     // Initialize relay pins
