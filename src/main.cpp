@@ -9,16 +9,16 @@ PCF8574 pcf8574(0x20);
 // Relay configuration
 // GPIO pins for ESP8266 (NodeMCU)
 // D1 = GPIO5, D2 = GPIO4, D3 = GPIO0, D4 = GPIO2, D5 = GPIO14, D6 = GPIO12, D7 = GPIO13, D8 = GPIO15
-constexpr int RELAY_PINS[MAX_RELAYS] = {
-    5,   // Relay 0 - D1 
-    4,   // Relay 1 - D2 
-    0,   // Relay 2 - D3 
-    2,   // Relay 3 - D4 
-    14,  // Relay 4 - D5
-    12,  // Relay 5 - D6
-    13,  // Relay 6 - D7
-    15   // Relay 7 - D8
-};
+// constexpr int RELAY_PINS[MAX_RELAYS] = {
+//     5,   // Relay 0 - D1 
+//     4,   // Relay 1 - D2 
+//     0,   // Relay 2 - D3 
+//     2,   // Relay 3 - D4 
+//     14,  // Relay 4 - D5
+//     12,  // Relay 5 - D6
+//     13,  // Relay 6 - D7
+//     15   // Relay 7 - D8
+// };
 
 // Relay states
 bool relayStates[MAX_RELAYS] = {false};
@@ -37,10 +37,13 @@ void setRelayState(uint8_t relayIndex, bool state) {
         Serial.printf("Invalid relay index: %u\n", relayIndex);
         return;
     }
-    
-    digitalWrite(RELAY_PINS[relayIndex], state ? LOW : HIGH);  // Relays are active LOW
+    pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);// PCF8574 is active HIGH
     relayStates[relayIndex] = state;
-    Serial.printf("Relay %u: %s\n", relayIndex, state ? "ON" : "OFF");
+    Serial.printf("Relay %u : %s\n", relayIndex,state ? "ON":"OFF");
+    
+    // digitalWrite(RELAY_PINS[relayIndex], state ? LOW : HIGH);  // Relays are active LOW
+    // relayStates[relayIndex] = state;
+    // Serial.printf("Relay %u: %s\n", relayIndex, state ? "ON" : "OFF");
 }
 
 /**
@@ -103,12 +106,19 @@ void handleRelayCommand(uint8_t relayIndex, uint32_t durationMs, uint8_t command
  * @brief Initialize relay pins
  */
 void initializeRelays() {
-    for (int i = 0; i < MAX_RELAYS; i++) {
-        pinMode(RELAY_PINS[i], OUTPUT);
-        digitalWrite(RELAY_PINS[i], HIGH);  // Start with all relays OFF (active LOW)
-        relayStates[i] = false;
+    for ( int i = 0; i < MAX_RELAYS; i++)
+    {
+        pcf8574.pinMode(i,OUTPUT);
+        pcf8574.digitalWrite(i,LOW);// Start with all relays OFF
+        relayStates[i]=false;
     }
-    Serial.println("Relays initialized");
+    Serial.println("Relays initialized via PCF8574");
+    // for (int i = 0; i < MAX_RELAYS; i++) {
+    //     pinMode(RELAY_PINS[i], OUTPUT);
+    //     digitalWrite(RELAY_PINS[i], HIGH);  // Start with all relays OFF (active LOW)
+    //     relayStates[i] = false;
+    // }
+    // Serial.println("Relays initialized");
 }
 
 /**
@@ -130,19 +140,6 @@ void checkRelayTimers() {
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
-
-  // Set all PCF8574 pins to INPUT mode
-//  for(int i=0; i<8; i++) {
-//     pcf8574.pinMode(i, OUTPUT);
-//   }
-//  Serial.print("Initializing PCF8574...");
-//   if (pcf8574.begin()){
-//     Serial.println("OK");
-//   } else {
-//     Serial.println("NO");
-//   }
-
-
 
     Serial.println("\n=== ESP8266 Suvo Relay Controller ===");
     
