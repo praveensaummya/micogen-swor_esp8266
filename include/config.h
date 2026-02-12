@@ -5,6 +5,18 @@
 
 // --- ESP8266 RELAY CONTROLLER CONFIGURATION ---
 
+// --- PCF8574 I2C RELAY EXPANDER CONFIGURATION ---
+// I2C Address of the PCF8574 relay board
+#define PCF8574_I2C_ADDRESS 0x27
+
+// ESP8266 I2C pins for communication with PCF8574
+#define PCF8574_SDA_PIN D2  // GPIO4
+#define PCF8574_SCL_PIN D1  // GPIO5
+
+// Relay active state: true = active LOW (LOW = ON), false = active HIGH (HIGH = ON)
+// Most relay boards use active LOW logic
+#define RELAY_ACTIVE_LOW true
+
 // Maximum number of ESP-NOW peers
 #define ESPNOW_MAX_PEERS 20
 
@@ -34,8 +46,6 @@ const float OPTIMAL_HUMIDITY_MAX = 80.0;
 const float OPTIMAL_SOIL_MIN = 40.0;
 const float OPTIMAL_SOIL_MAX = 70.0;
 
-// --- ESPNOW DATA STRUCTURE SIZE ---
-const size_t ESPNOW_DATA_SIZE = sizeof(RelayCommand);
 
 // --- ESP8266 RELAY CONTROLLER MAC ADDRESS ---
 // MAC address of the main ESP32 controller
