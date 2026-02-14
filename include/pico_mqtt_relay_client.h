@@ -35,9 +35,18 @@ private:
     typedef void (*RelayCommandCallback)(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
     RelayCommandCallback commandCallback;
     
+    // Callback function for time sync
+    typedef void (*TimeSyncCallback)(uint32_t unixTime);
+    TimeSyncCallback timeSyncCallback;
+    
+    // Callback function for time request
+    typedef void (*TimeRequestCallback)();
+    TimeRequestCallback timeRequestCallback;
+    
     // Internal methods
     void attemptConnection();
     void handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet);
+    void handleTimeSync(char * topic, PicoMQTT::IncomingPacket & packet);
     void updateRelayState(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
     void publishSystemStatus();
     void checkForRelayCommands();
@@ -83,6 +92,18 @@ public:
     void setCommandCallback(RelayCommandCallback callback);
     
     /**
+     * @brief Set callback function for time sync
+     * @param callback Function to call when time sync message is received
+     */
+    void setTimeSyncCallback(TimeSyncCallback callback);
+    
+    /**
+     * @brief Set callback function for time request
+     * @param callback Function to call when time request is received
+     */
+    void setTimeRequestCallback(TimeRequestCallback callback);
+    
+    /**
      * @brief Get the current connection status
      * @return true if connected, false otherwise
      */
@@ -118,6 +139,14 @@ public:
      * @return Broker port number
      */
     uint16_t getBrokerPort() const;
+    
+    /**
+     * @brief Publish a message to a topic
+     * @param topic Topic to publish to
+     * @param payload Message payload
+     * @return true if published successfully
+     */
+    bool publishMessage(const char* topic, const String& payload);
     
     /**
      * @brief Check and fix connection issues

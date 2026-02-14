@@ -1,13 +1,18 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <ArduinoJson.h>
 #include "pico_mqtt_relay_client.h"
 #include "relay_command.h"
 #include "PCF8574.h"
+#include "RTClib.h"
 #include "config.h"
 
 
 // PCF8574 I2C relay expander with custom SDA/SCL pins
 PCF8574 pcf8574(PCF8574_I2C_ADDRESS, PCF8574_SDA_PIN, PCF8574_SCL_PIN);
+
+// DS3231 RTC module
+RTC_DS3231 rtc;
 
 // Relay states
 bool relayStates[MAX_RELAYS] = {false};
@@ -178,6 +183,110 @@ void printRelayStatus() {
     Serial.println("====================");
 }
 
+/**
+ * @brief Initialize DS3231 RTC module
+ */
+void initializeRTC() {
+    Serial.println("Initializing DS3231 RTC...");
+    
+    if (!rtc.begin()) {
+        Serial.println("ERROR: Couldn't find RTC!");
+        return;
+    }
+    
+    // Check if RTC lost power
+    if (rtc.lostPower()) {
+        Serial.println("RTC lost power, time needs to be set");
+    } else {
+        Serial.println("RTC initialized successfully");
+    }
+    
+    // Print current RTC time (UTC)
+    DateTime now = rtc.now();
+    Serial.printf("RTC Time (UTC): %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
+    Serial.printf("RTC Date (UTC): %02d/%02d/%04d\n", now.day(), now.month(), now.year());
+    
+    // Print local time (GMT+5:30)
+    time_t localUnix = now.unixtime() + RTC_TIMEZONE_OFFSET_SECONDS;
+    DateTime localTime = DateTime(localUnix);
+    Serial.printf("Local Time (GMT+5:30): %02d:%02d:%02d\n", localTime.hour(), localTime.minute(), localTime.second());
+    Serial.printf("Local Date (GMT+5:30): %02d/%02d/%04d\n", localTime.day(), localTime.month(), localTime.year());
+}
+
+/**
+ * @brief Handle time sync command from MQTT
+ * @param unixTime Unix timestamp to set (UTC)
+ */
+void handleTimeSync(uint32_t unixTime) {
+    Serial.printf("Received time sync (UTC): %lu\n", unixTime);
+    
+    // Set RTC time (UTC)
+    rtc.adjust(DateTime(unixTime));
+    
+    // Print UTC time
+    DateTime now = rtc.now();
+    Serial.println("RTC time updated successfully");
+    Serial.printf("New RTC Time (UTC): %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
+    Serial.printf("New RTC Date (UTC): %02d/%02d/%04d\n", now.day(), now.month(), now.year());
+    
+    // Print local time (GMT+5:30)
+    time_t localUnix = now.unixtime() + RTC_TIMEZONE_OFFSET_SECONDS;
+    DateTime localTime = DateTime(localUnix);
+    Serial.printf("New Local Time (GMT+5:30): %02d:%02d:%02d\n", localTime.hour(), localTime.minute(), localTime.second());
+    Serial.printf("New Local Date (GMT+5:30): %02d/%02d/%04d\n", localTime.day(), localTime.month(), localTime.year());
+}
+
+/**
+ * @brief Get current RTC time as Unix timestamp
+ * @return Unix timestamp from RTC
+ */
+uint32_t getRtcUnixTime() {
+    return rtc.now().unixtime();
+}
+
+/**
+ * @brief Publish RTC time to MQTT (with timezone offset)
+ */
+void publishRtcTime() {
+    if (!mqttRelayClient.isConnectedToBroker()) {
+        return;
+    }
+    
+    // Get Unix time and add timezone offset for local time
+    time_t unixTime = rtc.now().unixtime() + RTC_TIMEZONE_OFFSET_SECONDS;
+    DateTime localTime = DateTime(unixTime);
+    
+    JsonDocument doc;
+    doc["unix_time"] = rtc.now().unixtime();  // UTC Unix time
+    doc["local_unix_time"] = unixTime;  // Local Unix time (UTC+5:30)
+    doc["timezone"] = "GMT+5:30";
+    doc["year"] = localTime.year();
+    doc["month"] = localTime.month();
+    doc["day"] = localTime.day();
+    doc["hour"] = localTime.hour();
+    doc["minute"] = localTime.minute();
+    doc["second"] = localTime.second();
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    // Publish to current time topic
+    mqttRelayClient.publishMessage(MQTT_TOPIC_TIME_CURRENT, payload);
+    Serial.println("RTC time published to MQTT (current time)");
+    
+    // Also publish to stored time topic (for ESP32 fallback when NTP fails)
+    mqttRelayClient.publishMessage(MQTT_TOPIC_TIME_STORED, payload);
+    Serial.println("RTC time published to MQTT (stored time for fallback)");
+}
+
+/**
+ * @brief Handle time request from MQTT
+ */
+void handleTimeRequest() {
+    Serial.println("Received time request, publishing RTC time...");
+    publishRtcTime();
+}
+
 void setup() {
     // Initialize Serial
     Serial.begin(115200);
@@ -186,6 +295,9 @@ void setup() {
     
     // Initialize relay pins
     initializeRelays();
+    
+    // Initialize RTC module
+    initializeRTC();
     
     // Set device as a Wi-Fi Station (required for MQTT)
     WiFi.mode(WIFI_STA);
@@ -222,6 +334,12 @@ void setup() {
         
         // Set the relay command callback
         mqttRelayClient.setCommandCallback(handleRelayCommand);
+        
+        // Set the time sync callback
+        mqttRelayClient.setTimeSyncCallback(handleTimeSync);
+        
+        // Set the time request callback
+        mqttRelayClient.setTimeRequestCallback(handleTimeRequest);
         
         // Print status
         Serial.println(mqttRelayClient.getStatusString());

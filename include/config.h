@@ -17,6 +17,11 @@
 // Most relay boards use active LOW logic
 #define RELAY_ACTIVE_LOW true
 
+// --- TIMEZONE CONFIGURATION ---
+// Timezone offset in seconds (GMT+5:30 for Sri Lanka = 5.5 hours = 19800 seconds)
+// Sri Lanka is UTC+5:30
+const long RTC_TIMEZONE_OFFSET_SECONDS = 19800;  // 5.5 hours * 3600 seconds/hour
+
 // Maximum number of ESP-NOW peers
 #define ESPNOW_MAX_PEERS 20
 

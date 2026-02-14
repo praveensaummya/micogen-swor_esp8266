@@ -16,6 +16,12 @@
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
 
+// Time sync topic
+#define MQTT_TOPIC_TIME_SYNC "mushroom_farm/time/sync"
+#define MQTT_TOPIC_TIME_REQUEST "mushroom_farm/time/request"
+#define MQTT_TOPIC_TIME_CURRENT "mushroom_farm/time/current"
+#define MQTT_TOPIC_TIME_STORED "mushroom_farm/time/stored"
+
 // System topics
 #define MQTT_TOPIC_SYSTEM_STATUS "mushroom_farm/system/status"
 #define MQTT_TOPIC_SYSTEM_COMMANDS "mushroom_farm/system/commands"
@@ -50,14 +56,16 @@
 #define MQTT_PUBLISH_INTERVAL 20000  // 20 seconds
 
 // --- MQTT SUBSCRIPTION TOPICS FOR ESP8266 ---
-#define MQTT_SUBSCRIBE_TOPICS_COUNT 1
+#define MQTT_SUBSCRIBE_TOPICS_COUNT 2
 static const char* MQTT_SUBSCRIBE_TOPICS[] = {
-    MQTT_TOPIC_RELAYS_CONTROL
+    MQTT_TOPIC_RELAYS_CONTROL,
+    MQTT_TOPIC_TIME_SYNC
 };
 
 // --- MQTT SUBSCRIPTION QOS LEVELS ---
 static const int MQTT_SUBSCRIBE_QOS[] = {
-    MQTT_QOS_1  // Relay control - at least once
+    MQTT_QOS_1,  // Relay control - at least once
+    MQTT_QOS_0   // Time sync - at most once
 };
 
 // --- HELPER FUNCTIONS ---

@@ -14,7 +14,9 @@ PicoMqttRelayClient::PicoMqttRelayClient()
       clientId(MQTT_CLIENT_ID_RELAY),
       username(MQTT_USERNAME),
       password(MQTT_PASSWORD),
-      commandCallback(nullptr) {
+      commandCallback(nullptr),
+      timeSyncCallback(nullptr),
+      timeRequestCallback(nullptr) {
     
     // Initialize relay state tracking arrays
     for (int i = 0; i < MAX_RELAYS; i++) {
@@ -113,6 +115,14 @@ void PicoMqttRelayClient::setCommandCallback(RelayCommandCallback callback) {
     commandCallback = callback;
 }
 
+void PicoMqttRelayClient::setTimeSyncCallback(TimeSyncCallback callback) {
+    timeSyncCallback = callback;
+}
+
+void PicoMqttRelayClient::setTimeRequestCallback(TimeRequestCallback callback) {
+    timeRequestCallback = callback;
+}
+
 bool PicoMqttRelayClient::isReady() const {
     return isInitialized && isConnected;
 }
@@ -148,6 +158,14 @@ String PicoMqttRelayClient::getBrokerIp() const {
 
 uint16_t PicoMqttRelayClient::getBrokerPort() const {
     return brokerPort;
+}
+
+bool PicoMqttRelayClient::publishMessage(const char* topic, const String& payload) {
+    if (!isConnected || !mqttClient) {
+        return false;
+    }
+    
+    return mqttClient->publish(topic, payload.c_str());
 }
 
 void PicoMqttRelayClient::checkRelayTimers() {
@@ -243,6 +261,38 @@ void PicoMqttRelayClient::attemptConnection() {
             Serial.println("💡 This could indicate a connection issue or broker problem");
         }
         
+        // Subscribe to time sync topic
+        bool timeSubSuccess = mqttClient->subscribe(MQTT_TOPIC_TIME_SYNC,
+            [this](char * topic, PicoMQTT::IncomingPacket & packet) {
+                Serial.println("⏰ Time sync message received!");
+                handleTimeSync(topic, packet);
+            }
+        );
+
+        if (timeSubSuccess) {
+            Serial.println("✅ Subscribed to time sync topic");
+            Serial.printf("📋 Subscribed to topic: %s\n", MQTT_TOPIC_TIME_SYNC);
+        } else {
+            Serial.println("❌ Failed to subscribe to time sync topic");
+        }
+        
+        // Subscribe to time request topic
+        bool timeReqSubSuccess = mqttClient->subscribe(MQTT_TOPIC_TIME_REQUEST,
+            [this](char * topic, PicoMQTT::IncomingPacket & packet) {
+                Serial.println("⏰ Time request received!");
+                if (timeRequestCallback) {
+                    timeRequestCallback();
+                }
+            }
+        );
+
+        if (timeReqSubSuccess) {
+            Serial.println("✅ Subscribed to time request topic");
+            Serial.printf("📋 Subscribed to topic: %s\n", MQTT_TOPIC_TIME_REQUEST);
+        } else {
+            Serial.println("❌ Failed to subscribe to time request topic");
+        }
+        
         // Publish connection status
         publishSystemStatus();
     } else {
@@ -253,6 +303,21 @@ void PicoMqttRelayClient::attemptConnection() {
 }
 
 void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet) {
+    // Check if this is a time sync message
+    if (strcmp(topic, MQTT_TOPIC_TIME_SYNC) == 0) {
+        handleTimeSync(topic, packet);
+        return;
+    }
+    
+    // Check if this is a time request message
+    if (strcmp(topic, MQTT_TOPIC_TIME_REQUEST) == 0) {
+        Serial.println("Time request received, calling callback...");
+        if (timeRequestCallback) {
+            timeRequestCallback();
+        }
+        return;
+    }
+    
     Serial.printf("🚀 Received relay command in topic '%s':\n", topic);
 
     // Parse JSON from the packet
@@ -296,6 +361,41 @@ void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPac
         }
     } else {
         Serial.printf("❌ Invalid relay index: %u\n", relayIndex);
+    }
+}
+
+void PicoMqttRelayClient::handleTimeSync(char * topic, PicoMQTT::IncomingPacket & packet) {
+    Serial.printf("⏰ Received time sync message on topic '%s':\n", topic);
+
+    // Parse JSON from the packet
+    JsonDocument json;
+    DeserializationError error = deserializeJson(json, packet);
+    
+    if (error) {
+        Serial.print("❌ JSON parsing failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+    
+    // Extract unix_time field
+    if (!json.containsKey("unix_time")) {
+        Serial.println("❌ No 'unix_time' field in message");
+        return;
+    }
+    
+    uint32_t unixTime = json["unix_time"].as<uint32_t>();
+    Serial.printf("✅ Time parsed: %lu\n", unixTime);
+    
+    if (unixTime > 0) {
+        // Call time sync callback if set
+        if (timeSyncCallback) {
+            Serial.println("📞 Calling time sync callback...");
+            timeSyncCallback(unixTime);
+        } else {
+            Serial.println("⚠️  No time sync callback set!");
+        }
+    } else {
+        Serial.println("❌ Invalid time value received");
     }
 }
 
