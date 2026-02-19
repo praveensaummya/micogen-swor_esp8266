@@ -53,7 +53,7 @@ void fanSpeedHandling() {
     int speed2 = Serial.parseInt();
 
     if (speed1 >= 0 && speed1 <= 100) analogWrite(pwmPin1, speed1);
-    if (speed1 >= 0 && speed1 <= 100) analogWrite(pwmPin2, speed2);
+    if (speed2 >= 0 && speed2 <= 100) analogWrite(pwmPin2, speed2);
 
       Serial.print("Target Speed: ");
       Serial.print(speed1); Serial.print("%, ");
