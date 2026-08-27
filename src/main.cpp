@@ -366,6 +366,13 @@ void loop() {
     //fanspeed control
     fanSpeedHandling();
 
+    // Publish fan status periodically (every 10 seconds)
+    static unsigned long lastFanStatusPublish = 0;
+    if (millis() - lastFanStatusPublish >= 10000) {
+        lastFanStatusPublish = millis();
+        mqttRelayClient.publishFanStatus();
+    }
+
     // Check relay timers for pulse commands
     unsigned long currentMillis = millis();
 

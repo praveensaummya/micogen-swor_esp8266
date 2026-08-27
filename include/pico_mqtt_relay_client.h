@@ -3,7 +3,6 @@
 
 #include <PicoMQTT.h>
 #include <ArduinoJson.h>
-#include <ESP8266WiFi.h>
 #include "relay_command.h"
 #include "mqtt_config.h"
 
@@ -46,6 +45,7 @@ private:
     // Internal methods
     void attemptConnection();
     void handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet);
+    void handleFanCommand(char * topic, PicoMQTT::IncomingPacket & packet);
     void handleTimeSync(char * topic, PicoMQTT::IncomingPacket & packet);
     void updateRelayState(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
     void publishSystemStatus();
@@ -115,6 +115,11 @@ public:
      * @param state Current relay state
      */
     void publishRelayStatus(uint8_t relayIndex, bool state);
+    
+    /**
+     * @brief Publish fan status message
+     */
+    void publishFanStatus();
     
     /**
      * @brief Get the last connection time

@@ -25,7 +25,9 @@
 // System topics
 #define MQTT_TOPIC_SYSTEM_STATUS "mushroom_farm/system/status"
 #define MQTT_TOPIC_SYSTEM_COMMANDS "mushroom_farm/system/commands"
-
+//fan speed topics
+#define MQTT_TOPIC_FAN_CONTROL "mushroom_farm/fans/control"
+#define MQTT_TOPIC_FAN_STATUS "mushroom_farm/fans/status"
 // --- MQTT QoS LEVELS ---
 #define MQTT_QOS_0 0  // At most once
 #define MQTT_QOS_1 1  // At least once
@@ -56,10 +58,11 @@
 #define MQTT_PUBLISH_INTERVAL 20000  // 20 seconds
 
 // --- MQTT SUBSCRIPTION TOPICS FOR ESP8266 ---
-#define MQTT_SUBSCRIBE_TOPICS_COUNT 2
+#define MQTT_SUBSCRIBE_TOPICS_COUNT 3
 static const char* MQTT_SUBSCRIBE_TOPICS[] = {
     MQTT_TOPIC_RELAYS_CONTROL,
-    MQTT_TOPIC_TIME_SYNC
+    MQTT_TOPIC_TIME_SYNC,
+    MQTT_TOPIC_FAN_CONTROL
 };
 
 // --- MQTT SUBSCRIPTION QOS LEVELS ---

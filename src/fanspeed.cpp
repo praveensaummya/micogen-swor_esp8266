@@ -1,4 +1,11 @@
-#include "config.h"
+#include "../include/config.h"
+#include "../include/fanspeed.h"
+
+// Fan speed variables - defined here
+volatile int targetFanSpeed1 = 50;
+volatile int targetFanSpeed2 = 50;
+long currentRpm1 = 0;
+long currentRpm2 = 0;
 
 volatile int pulseCount1 = 0;
 volatile unsigned long lastPulseTime1 = 0;
@@ -46,6 +53,23 @@ void fanSpeedint() {
   
   Serial.println("\nESP8266 Fan Controller Initialized");
 }
+
+void handleFanSpeedCommand(uint8_t fanIndex, uint8_t speed){
+  if (fanIndex == 1 || fanIndex == 255)
+  {
+    targetFanSpeed1 = constrain (speed,0,100);
+    analogWrite(pwmPin1,targetFanSpeed1);
+    Serial.printf("Fan1 set speed to :%d%%\n" , targetFanSpeed1);
+  }
+  if (fanIndex == 2 || fanIndex == 255)
+  {
+    targetFanSpeed2 = constrain (speed , 0 ,100);
+    analogWrite(pwmPin2,targetFanSpeed2);
+    Serial.printf("Fan2 set speed to :%d%%\n " , targetFanSpeed2);
+  }
+  
+  
+}
 void fanSpeedHandling() {
   // 1. Handle Serial Input
   if (Serial.available() > 0) {
@@ -74,12 +98,13 @@ void fanSpeedHandling() {
     interrupts();
 
     long rpm1 = (tp1 *30)/2;
+    currentRpm1 = rpm1;
 
     // Calculation: (Pulses / 2 pulses per rev) * (60 seconds / 2 seconds interval)
     // Simplified: (totalPulses * 30) / 2 -> totalPulses * 15
 
-    Serial.print("Current RPM: ");
-    Serial.println(rpm1);
+    Serial.print("Fan1 RPM: ");
+    Serial.println(currentRpm1);
     
     lastMillis1 = millis();
   }
@@ -91,9 +116,10 @@ void fanSpeedHandling() {
     int tp2 = pulseCount2; pulseCount2 = 0;
     interrupts();
     long rpm2 = (tp2 * 30)/2;
+    currentRpm2 = rpm2;
 
-    Serial.print("Current RPM: ");
-    Serial.println(rpm2);
+    Serial.print("Fan2 RPM: ");
+    Serial.println(currentRpm2);
     
     lastMillis2 = millis();
     
