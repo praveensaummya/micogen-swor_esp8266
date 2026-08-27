@@ -303,9 +303,9 @@ void setup() {
     // Set device as a Wi-Fi Station (required for MQTT)
     WiFi.mode(WIFI_STA);
     
-    // Connect to broker's WiFi AP
+    // Connect to broker's WiFi AP (credentials from gitignored secrets.h)
     Serial.println("📡 Connecting to broker WiFi AP...");
-    WiFi.begin("MushroomFarm_AP", "mushroom123");
+    WiFi.begin(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
     
     // Wait for WiFi connection with timeout
     unsigned long wifiStartTime = millis();

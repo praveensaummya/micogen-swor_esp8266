@@ -5,11 +5,12 @@
 
 // --- MQTT CONFIGURATION ---
 // MQTT broker settings for the ESP8266 relay client
-#define MQTT_BROKER_IP "192.168.4.1"  // Main ESP32 IP (AP mode)
+#include "secrets.h"   // MQTT_BROKER_SSID/PASSWORD (farm AP), MQTT_USERNAME,
+                       // MQTT_PASSWORD - gitignored, see include/secrets_template.h
+#define MQTT_BROKER_IP "192.168.4.1"  // Static softAP IP of the brain hub; assigned
+                                      // by the ESP32 when its softAP starts
 #define MQTT_BROKER_PORT 1883
 #define MQTT_CLIENT_ID_RELAY "mushroom_farm_relay"
-#define MQTT_USERNAME "mushroom"
-#define MQTT_PASSWORD "farm123"
 
 // --- MQTT TOPIC DEFINITIONS ---
 // Relay control topics
