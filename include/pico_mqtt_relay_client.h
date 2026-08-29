@@ -47,6 +47,7 @@ private:
     void handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet);
     void handleFanCommand(char * topic, PicoMQTT::IncomingPacket & packet);
     void handleTimeSync(char * topic, PicoMQTT::IncomingPacket & packet);
+    void handleRelaySchedule(char * topic, PicoMQTT::IncomingPacket & packet);
     void updateRelayState(uint8_t relayIndex, uint32_t durationMs, uint8_t command);
     void publishSystemStatus();
     void checkForRelayCommands();
@@ -120,6 +121,11 @@ public:
      * @brief Publish fan status message
      */
     void publishFanStatus();
+    
+    /**
+     * @brief Publish all relay schedule configs to the schedule/status topic
+     */
+    void publishRelayScheduleStatus();
     
     /**
      * @brief Get the last connection time

@@ -29,6 +29,10 @@
 //fan speed topics
 #define MQTT_TOPIC_FAN_CONTROL "mushroom_farm/fans/control"
 #define MQTT_TOPIC_FAN_STATUS "mushroom_farm/fans/status"
+
+// Relay periodic schedule topics (per-relay on/off cycling, persisted to NVS)
+#define MQTT_TOPIC_RELAYS_SCHEDULE "mushroom_farm/relays/schedule"
+#define MQTT_TOPIC_RELAYS_SCHEDULE_STATUS "mushroom_farm/relays/schedule/status"
 // --- MQTT QoS LEVELS ---
 #define MQTT_QOS_0 0  // At most once
 #define MQTT_QOS_1 1  // At least once

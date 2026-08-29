@@ -52,11 +52,7 @@ const int LDR_DIGITAL_MIN = 0;
 const int LDR_DIGITAL_MAX = 1;
 
 // --- OPTIMAL GROWING CONDITIONS ---
-const float OPTIMAL_TEMP_MIN = 18.0;
-const float OPTIMAL_TEMP_MAX = 24.0;
-const float OPTIMAL_HUMIDITY_MIN = 60.0;
-const float OPTIMAL_HUMIDITY_MAX = 80.0;
-const float OPTIMAL_SOIL_MIN = 40.0;
-const float OPTIMAL_SOIL_MAX = 70.0;
+// Removed: these setpoints are now configured from the dashboard over MQTT
+// and evaluated on the brain hub (see brain growing_config module), not here.
 
 #endif

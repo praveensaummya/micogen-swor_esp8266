@@ -7,6 +7,7 @@
 #include "RTClib.h"
 #include "config.h"
 #include "fanspeed.h"
+#include "relay_schedule.h"
 
 // PCF8574 I2C relay expander with custom SDA/SCL pins
 PCF8574 pcf8574(PCF8574_I2C_ADDRESS, PCF8574_SDA_PIN, PCF8574_SCL_PIN);
@@ -295,6 +296,19 @@ void setup() {
     
     // Initialize relay pins
     initializeRelays();
+    
+    // Relay periodic schedules: load from NVS (EEPROM) and hook up the apply
+    // callback that drives the hardware + publishes relays/status confirmations.
+    relayScheduleSetApplyCallback([](uint8_t relayIndex, bool turnOn) {
+        setRelayState(relayIndex, turnOn);
+        mqttRelayClient.publishRelayStatus(relayIndex, turnOn);
+    });
+    // When a schedule's ON phase starts, apply the configured fan PWM speed
+    relayScheduleSetFanSpeedCallback([](uint8_t fanIndex, uint8_t speedPercent) {
+        handleFanSpeedCommand(fanIndex, speedPercent);
+        mqttRelayClient.publishFanStatus();
+    });
+    relayScheduleInit();
     //fans initilization
     fanSpeedint();
     // Initialize RTC module
@@ -365,6 +379,9 @@ void loop() {
 
     //fanspeed control
     fanSpeedHandling();
+
+    // Periodic relay schedules (20 min on/off, 12 h on/off, etc.)
+    relayScheduleLoop();
 
     // Publish fan status periodically (every 10 seconds)
     static unsigned long lastFanStatusPublish = 0;

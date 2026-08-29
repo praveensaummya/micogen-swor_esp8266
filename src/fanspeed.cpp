@@ -1,5 +1,6 @@
 #include "../include/config.h"
 #include "../include/fanspeed.h"
+#include "../include/nvs_config.h"
 
 // Fan speed variables - defined here
 volatile int targetFanSpeed1 = 50;
@@ -50,7 +51,19 @@ void fanSpeedint() {
   attachInterrupt(digitalPinToInterrupt(tachPin1), countPulse1, FALLING);
   attachInterrupt(digitalPinToInterrupt(tachPin2), countPulse2, FALLING);
 
-  
+  // Restore last dashboard/MQTT-configured speeds from NVS so fans come back
+  // at the same speed after a power cycle instead of a hardcoded default
+  uint8_t saved1 = 0, saved2 = 0;
+  if (NvsConfig::loadFanSpeeds(saved1, saved2)) {
+    targetFanSpeed1 = saved1;
+    targetFanSpeed2 = saved2;
+    Serial.printf("Fan speeds restored from NVS: fan1=%u%% fan2=%u%%\n", saved1, saved2);
+  } else {
+    Serial.println("No saved fan speeds in NVS - using defaults (50%/50%)");
+  }
+  analogWrite(pwmPin1, targetFanSpeed1);
+  analogWrite(pwmPin2, targetFanSpeed2);
+
   Serial.println("\nESP8266 Fan Controller Initialized");
 }
 
@@ -67,17 +80,19 @@ void handleFanSpeedCommand(uint8_t fanIndex, uint8_t speed){
     analogWrite(pwmPin2,targetFanSpeed2);
     Serial.printf("Fan2 set speed to :%d%%\n " , targetFanSpeed2);
   }
-  
-  
+
+  // Persist so the speed survives power loss / reboot (dashboard config)
+  NvsConfig::saveFanSpeeds((uint8_t)targetFanSpeed1, (uint8_t)targetFanSpeed2);
 }
 void fanSpeedHandling() {
-  // 1. Handle Serial Input
+  // 1. Handle Serial Input (unified through handleFanSpeedCommand so
+  //    serial-configured speeds are persisted to NVS too)
   if (Serial.available() > 0) {
     int speed1 = Serial.parseInt();
     int speed2 = Serial.parseInt();
 
-    if (speed1 >= 0 && speed1 <= 100) analogWrite(pwmPin1, speed1);
-    if (speed2 >= 0 && speed2 <= 100) analogWrite(pwmPin2, speed2);
+    if (speed1 >= 0 && speed1 <= 100) handleFanSpeedCommand(1, (uint8_t)speed1);
+    if (speed2 >= 0 && speed2 <= 100) handleFanSpeedCommand(2, (uint8_t)speed2);
 
       Serial.print("Target Speed: ");
       Serial.print(speed1); Serial.print("%, ");

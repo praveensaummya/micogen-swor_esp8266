@@ -1,5 +1,6 @@
 #include "pico_mqtt_relay_client.h"
 #include "fanspeed.h"
+#include "relay_schedule.h"
 #include <ArduinoJson.h>
 #include <PicoMQTT/incoming_packet.h>
 
@@ -309,6 +310,21 @@ void PicoMqttRelayClient::attemptConnection() {
             Serial.println("❌ Failed to subscribe to fan control topic");
         }
         
+        // Subscribe to relay schedule topic (periodic on/off cycling config)
+        bool schedSubSuccess = mqttClient->subscribe(MQTT_TOPIC_RELAYS_SCHEDULE,
+            [this](char * topic, PicoMQTT::IncomingPacket & packet) {
+                Serial.println("⏱️ Relay schedule message received!");
+                handleRelaySchedule(topic, packet);
+            }
+        );
+
+        if (schedSubSuccess) {
+            Serial.println("✅ Subscribed to relay schedule topic");
+            Serial.printf("📋 Subscribed to topic: %s\n", MQTT_TOPIC_RELAYS_SCHEDULE);
+        } else {
+            Serial.println("❌ Failed to subscribe to relay schedule topic");
+        }
+        
         // Publish connection status
         publishSystemStatus();
     } else {
@@ -316,6 +332,64 @@ void PicoMqttRelayClient::attemptConnection() {
         Serial.println("💡 Check broker IP, credentials, and network connection");
         isConnected = false;
     }
+}
+
+void PicoMqttRelayClient::handleRelaySchedule(char * topic, PicoMQTT::IncomingPacket & packet) {
+    Serial.printf("⏱️ Schedule message in topic '%s'\n", topic);
+
+    // Parse JSON: {"relay": 0..7|255, "enabled": bool, "on_min": n, "off_min": n}
+    // or {"get": true} to request the current configs on the status topic.
+    JsonDocument json;
+    DeserializationError error = deserializeJson(json, packet);
+
+    if (error) {
+        Serial.print("❌ Schedule JSON parsing failed: ");
+        Serial.println(error.c_str());
+        return;
+    }
+
+    // Read-back request -> publish current configs and exit
+    if (json["get"].as<bool>()) {
+        Serial.println("📖 Schedule read request - publishing current configs");
+        publishRelayScheduleStatus();
+        return;
+    }
+
+    if (!json["relay"].is<uint8_t>()) {
+        Serial.println("❌ Schedule message without 'relay' field");
+        return;
+    }
+
+    uint8_t relayIndex = json["relay"].as<uint8_t>();
+    bool enabled = json["enabled"].as<bool>();
+    // Durations optional when disabling; default keeps stored values meaningful
+    uint32_t onMin = json["on_min"] | 20;
+    uint32_t offMin = json["off_min"] | 20;
+    // Optional fan action: fan 0 = none, 1/2 = single fan, 255 = both;
+    // speed 0..100 % applied every time the ON phase starts
+    uint8_t fanIdx = json["fan"] | 0;
+    uint8_t fanSpd = json["speed"] | 0;
+
+    Serial.printf("⏱️ Schedule command: relay=%u enabled=%s on=%u min off=%u min fan=%u speed=%u%%\n",
+                  relayIndex, enabled ? "true" : "false", onMin, offMin, fanIdx, fanSpd);
+
+    if (relayScheduleSet(relayIndex, enabled, onMin, offMin, fanIdx, fanSpd)) {
+        Serial.println("💾 Schedule saved to NVS (EEPROM)");
+        // Confirm with the full current config so the brain/cloud sees the result
+        publishRelayScheduleStatus();
+    } else {
+        Serial.println("❌ Schedule rejected (invalid parameters)");
+    }
+}
+
+void PicoMqttRelayClient::publishRelayScheduleStatus() {
+    if (!isConnected || !mqttClient) {
+        return;
+    }
+
+    String payload = relayScheduleStatusJson();
+    mqttClient->publish(MQTT_TOPIC_RELAYS_SCHEDULE_STATUS, payload);
+    Serial.printf("📋 Relay schedule status published: %s\n", payload.c_str());
 }
 
 void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet) {
