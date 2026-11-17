@@ -63,17 +63,22 @@
 #define MQTT_PUBLISH_INTERVAL 20000  // 20 seconds
 
 // --- MQTT SUBSCRIPTION TOPICS FOR ESP8266 ---
-#define MQTT_SUBSCRIBE_TOPICS_COUNT 3
+#define MQTT_SUBSCRIBE_TOPICS_COUNT 5
 static const char* MQTT_SUBSCRIBE_TOPICS[] = {
     MQTT_TOPIC_RELAYS_CONTROL,
     MQTT_TOPIC_TIME_SYNC,
-    MQTT_TOPIC_FAN_CONTROL
+    MQTT_TOPIC_TIME_REQUEST,
+    MQTT_TOPIC_FAN_CONTROL,
+    MQTT_TOPIC_RELAYS_SCHEDULE
 };
 
 // --- MQTT SUBSCRIPTION QOS LEVELS ---
 static const int MQTT_SUBSCRIBE_QOS[] = {
     MQTT_QOS_1,  // Relay control - at least once
-    MQTT_QOS_0   // Time sync - at most once
+    MQTT_QOS_0,  // Time sync - at most once
+    MQTT_QOS_0,  // Time request - at most once
+    MQTT_QOS_1,  // Fan control - at least once
+    MQTT_QOS_1   // Relay schedule - at least once
 };
 
 // --- HELPER FUNCTIONS ---

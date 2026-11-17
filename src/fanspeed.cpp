@@ -86,23 +86,27 @@ void handleFanSpeedCommand(uint8_t fanIndex, uint8_t speed){
 }
 void fanSpeedHandling() {
   // 1. Handle Serial Input (unified through handleFanSpeedCommand so
-  //    serial-configured speeds are persisted to NVS too)
-  if (Serial.available() > 0) {
-    int speed1 = Serial.parseInt();
-    int speed2 = Serial.parseInt();
-
-    if (speed1 >= 0 && speed1 <= 100) handleFanSpeedCommand(1, (uint8_t)speed1);
-    if (speed2 >= 0 && speed2 <= 100) handleFanSpeedCommand(2, (uint8_t)speed2);
-
-      Serial.print("Target Speed: ");
-      Serial.print(speed1); Serial.print("%, ");
-      Serial.print(speed2); Serial.print("%, ");
-      while (Serial.available()) Serial.read();
-
-      
+  //    serial-configured speeds are persisted to NVS too). Non-blocking:
+  //    accumulate until a newline, then parse once.
+  static char serialBuf[32];
+  static uint8_t serialLen = 0;
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (serialLen > 0) {
+        serialBuf[serialLen] = '\0';
+        int speed1 = -1, speed2 = -1;
+        if (sscanf(serialBuf, "%d %d", &speed1, &speed2) >= 1) {
+          if (speed1 >= 0 && speed1 <= 100) handleFanSpeedCommand(1, (uint8_t)speed1);
+          if (speed2 >= 0 && speed2 <= 100) handleFanSpeedCommand(2, (uint8_t)speed2);
+          Serial.printf("Target Speed: %d%%, %d%%\n", speed1, speed2);
+        }
+        serialLen = 0;
+      }
+    } else if (serialLen < sizeof(serialBuf) - 1) {
+      serialBuf[serialLen++] = c;
     }
-    // Clear buffer
-    while(Serial.available() > 0) Serial.read();
+  }
 
 
       // 2. Calculate RPM every 2 seconds for better stability

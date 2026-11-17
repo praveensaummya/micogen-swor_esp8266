@@ -111,6 +111,7 @@ void initializeRelays() {
     pcf8574.pinMode(P0, OUTPUT);
     pcf8574.pinMode(P1, OUTPUT);
     pcf8574.pinMode(P2, OUTPUT);
+    pcf8574.pinMode(P3, OUTPUT);
     pcf8574.pinMode(P4, OUTPUT);
     pcf8574.pinMode(P5, OUTPUT);
     pcf8574.pinMode(P6, OUTPUT);
@@ -120,6 +121,7 @@ void initializeRelays() {
     pcf8574.digitalWrite(P0, HIGH);
     pcf8574.digitalWrite(P1, HIGH);
     pcf8574.digitalWrite(P2, HIGH);
+    pcf8574.digitalWrite(P3, HIGH);
     pcf8574.digitalWrite(P4, HIGH);
     pcf8574.digitalWrite(P5, HIGH);
     pcf8574.digitalWrite(P6, HIGH);
@@ -168,6 +170,7 @@ void printRelayStatus() {
     bool r1 = !pcf8574.digitalRead(P0);
     bool r2 = !pcf8574.digitalRead(P1);
     bool r3 = !pcf8574.digitalRead(P2);
+    bool r4 = !pcf8574.digitalRead(P3);
     bool r5 = !pcf8574.digitalRead(P4);
     bool r6 = !pcf8574.digitalRead(P5);
     bool r7 = !pcf8574.digitalRead(P6);
@@ -177,6 +180,7 @@ void printRelayStatus() {
     Serial.print("  Relay 1 (P0): "); Serial.println(r1 ? "ON" : "OFF");
     Serial.print("  Relay 2 (P1): "); Serial.println(r2 ? "ON" : "OFF");
     Serial.print("  Relay 3 (P2): "); Serial.println(r3 ? "ON" : "OFF");
+    Serial.print("  Relay 4 (P3): "); Serial.println(r4 ? "ON" : "OFF");
     Serial.print("  Relay 5 (P4): "); Serial.println(r5 ? "ON" : "OFF");
     Serial.print("  Relay 6 (P5): "); Serial.println(r6 ? "ON" : "OFF");
     Serial.print("  Relay 7 (P6): "); Serial.println(r7 ? "ON" : "OFF");
@@ -390,12 +394,6 @@ void loop() {
         mqttRelayClient.publishFanStatus();
     }
 
-    // Check relay timers for pulse commands
-    unsigned long currentMillis = millis();
-
-    if(currentMillis - lastTimerCheck >= TIMER_CHECK_INTERVAL){
-        lastTimerCheck = currentMillis;
-        checkRelayTimers();
-    }
+    // Pulse timers are handled by PicoMqttRelayClient::update() (single owner)
 
 }
