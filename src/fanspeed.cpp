@@ -81,6 +81,7 @@ void handleFanSpeedCommand(uint8_t fanIndex, uint8_t speed){
     Serial.printf("Fan2 set speed to :%d%%\n " , targetFanSpeed2);
   }
 
+
   // Persist so the speed survives power loss / reboot (dashboard config)
   NvsConfig::saveFanSpeeds((uint8_t)targetFanSpeed1, (uint8_t)targetFanSpeed2);
 }

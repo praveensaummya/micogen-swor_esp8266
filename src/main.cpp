@@ -14,6 +14,7 @@ PCF8574 pcf8574(PCF8574_I2C_ADDRESS, PCF8574_SDA_PIN, PCF8574_SCL_PIN);
 
 // DS3231 RTC module
 RTC_DS3231 rtc;
+static bool rtcReady = false;
 
 // Relay states
 bool relayStates[MAX_RELAYS] = {false};
@@ -23,7 +24,7 @@ unsigned long lastTimerCheck = 0;
 PicoMqttRelayClient mqttRelayClient;
 
 /**
- * @brief Set relay state using active LOW logic (matching user's PCF8574 pattern)
+ * @brief Set relay state using the configured relay polarity
  * @param relayIndex Relay index (0-7)
  * @param state true = ON, false = OFF
  */
@@ -33,8 +34,7 @@ void setRelayState(uint8_t relayIndex, bool state) {
         return;
     }
     
-    // PCF8574 relay boards typically use active LOW logic
-    // LOW = relay ON, HIGH = relay OFF
+    // Relay polarity is configured by RELAY_ACTIVE_LOW.
     #if RELAY_ACTIVE_LOW
     pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
     #else
@@ -117,16 +117,6 @@ void initializeRelays() {
     pcf8574.pinMode(P6, OUTPUT);
     pcf8574.pinMode(P7, OUTPUT);
     
-    // Start with all relays OFF (HIGH = OFF for active LOW relays)
-    pcf8574.digitalWrite(P0, HIGH);
-    pcf8574.digitalWrite(P1, HIGH);
-    pcf8574.digitalWrite(P2, HIGH);
-    pcf8574.digitalWrite(P3, HIGH);
-    pcf8574.digitalWrite(P4, HIGH);
-    pcf8574.digitalWrite(P5, HIGH);
-    pcf8574.digitalWrite(P6, HIGH);
-    pcf8574.digitalWrite(P7, HIGH);
-    
     // Initialize state tracking (manual - matching user's pattern)
     relayStates[0] = false;
     relayStates[1] = false;
@@ -140,11 +130,21 @@ void initializeRelays() {
     // Check PCF8574 initialization status
     if (pcf8574.begin()) {
         Serial.println("PCF8574 initialized successfully");
+        // Drive all active-low relay outputs OFF only after Wire is started.
+        // Start all relays OFF. For this active-HIGH board, LOW means OFF.
+        pcf8574.digitalWrite(P0, LOW);
+        pcf8574.digitalWrite(P1, LOW);
+        pcf8574.digitalWrite(P2, LOW);
+        pcf8574.digitalWrite(P3, LOW);
+        pcf8574.digitalWrite(P4, LOW);
+        pcf8574.digitalWrite(P5, LOW);
+        pcf8574.digitalWrite(P6, LOW);
+        pcf8574.digitalWrite(P7, LOW);
     } else {
-        Serial.println("ERROR: PCF8574 initialization failed!");
+        Serial.println("ERROR: PCF8574 not found at configured I2C address 0x27; check address straps, power, SDA=D2, SCL=D1, and pull-ups");
     }
     
-    Serial.println("Relays initialized (active LOW logic)");
+    Serial.println("Relays initialized (active HIGH logic)");
 }
 
 /**
@@ -196,8 +196,10 @@ void initializeRTC() {
     
     if (!rtc.begin()) {
         Serial.println("ERROR: Couldn't find RTC!");
+        rtcReady = false;
         return;
     }
+    rtcReady = true;
     
     // Check if RTC lost power
     if (rtc.lostPower()) {
@@ -224,12 +226,29 @@ void initializeRTC() {
  */
 void handleTimeSync(uint32_t unixTime) {
     Serial.printf("Received time sync (UTC): %u\n", unixTime);
+
+    if (!rtcReady) {
+        Serial.println("ERROR: RTC is unavailable; time sync was not saved");
+        return;
+    }
+    // Reject clearly invalid timestamps (before 2020 or beyond 2099, the
+    // supported DS3231/RTClib calendar range).
+    if (unixTime < 1577836800UL || unixTime >= 4102444800UL) {
+        Serial.println("ERROR: Unix timestamp is outside the supported 2020-2099 range");
+        return;
+    }
     
     // Set RTC time (UTC)
     rtc.adjust(DateTime(unixTime));
     
     // Print UTC time
     DateTime now = rtc.now();
+    if (now.unixtime() < 1577836800UL || now.unixtime() >= 4102444800UL ||
+        (now.unixtime() + 5 < unixTime) || (now.unixtime() > unixTime + 5)) {
+        Serial.printf("ERROR: RTC read-back mismatch (requested %lu, read %lu); check I2C/RTC wiring and address\n",
+                      static_cast<unsigned long>(unixTime), static_cast<unsigned long>(now.unixtime()));
+        return;
+    }
     Serial.println("RTC time updated successfully");
     Serial.printf("New RTC Time (UTC): %02d:%02d:%02d\n", now.hour(), now.minute(), now.second());
     Serial.printf("New RTC Date (UTC): %02d/%02d/%04d\n", now.day(), now.month(), now.year());
