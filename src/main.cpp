@@ -130,16 +130,15 @@ void initializeRelays() {
     // Check PCF8574 initialization status
     if (pcf8574.begin()) {
         Serial.println("PCF8574 initialized successfully");
-        // Drive all active-low relay outputs OFF only after Wire is started.
         // Start all relays OFF. For this active-HIGH board, LOW means OFF.
-        pcf8574.digitalWrite(P0, LOW);
-        pcf8574.digitalWrite(P1, LOW);
-        pcf8574.digitalWrite(P2, LOW);
-        pcf8574.digitalWrite(P3, LOW);
-        pcf8574.digitalWrite(P4, LOW);
-        pcf8574.digitalWrite(P5, LOW);
-        pcf8574.digitalWrite(P6, LOW);
-        pcf8574.digitalWrite(P7, LOW);
+        pcf8574.digitalWrite(P0, HIGH);
+        pcf8574.digitalWrite(P1, HIGH);
+        pcf8574.digitalWrite(P2, HIGH);
+        pcf8574.digitalWrite(P3, HIGH);
+        pcf8574.digitalWrite(P4, HIGH);
+        pcf8574.digitalWrite(P5, HIGH);
+        pcf8574.digitalWrite(P6, HIGH);
+        pcf8574.digitalWrite(P7, HIGH);
     } else {
         Serial.println("ERROR: PCF8574 not found at configured I2C address 0x27; check address straps, power, SDA=D2, SCL=D1, and pull-ups");
     }
@@ -167,7 +166,8 @@ void checkRelayTimers() {
  * @brief Print current relay status (matching user's pattern)
  */
 void printRelayStatus() {
-    bool r1 = !pcf8574.digitalRead(P0);
+    #if RELAY_ACTIVE_LOW
+    bool r1 = pcf8574.digitalRead(P0);
     bool r2 = !pcf8574.digitalRead(P1);
     bool r3 = !pcf8574.digitalRead(P2);
     bool r4 = !pcf8574.digitalRead(P3);
@@ -175,6 +175,16 @@ void printRelayStatus() {
     bool r6 = !pcf8574.digitalRead(P5);
     bool r7 = !pcf8574.digitalRead(P6);
     bool r8 = !pcf8574.digitalRead(P7);
+    #else
+    bool r1 = pcf8574.digitalRead(P0);
+    bool r2 = pcf8574.digitalRead(P1);
+    bool r3 = pcf8574.digitalRead(P2);
+    bool r4 = pcf8574.digitalRead(P3);
+    bool r5 = pcf8574.digitalRead(P4);
+    bool r6 = pcf8574.digitalRead(P5);
+    bool r7 = pcf8574.digitalRead(P6);
+    bool r8 = pcf8574.digitalRead(P7);
+    #endif
     
     Serial.println("=== Relay Status ===");
     Serial.print("  Relay 1 (P0): "); Serial.println(r1 ? "ON" : "OFF");
@@ -193,9 +203,28 @@ void printRelayStatus() {
  */
 void initializeRTC() {
     Serial.println("Initializing DS3231 RTC...");
+
+    // Both the PCF8574 and DS3231 share the ESP8266 hardware I2C bus.
+    // Reassert the project's configured pins before probing the RTC.
+    Wire.begin(PCF8574_SDA_PIN, PCF8574_SCL_PIN);
+    Wire.setClock(100000);
+
+    bool rtcAddressSeen = false;
+    Serial.print("I2C devices found:");
+    for (uint8_t address = 1; address < 127; ++address) {
+        Wire.beginTransmission(address);
+        if (Wire.endTransmission() == 0) {
+            Serial.printf(" 0x%02X", address);
+            if (address == 0x68) rtcAddressSeen = true;
+        }
+    }
+    Serial.println();
+    if (!rtcAddressSeen) {
+        Serial.println("DS3231 address 0x68 did not respond; check RTC power, GND, SDA/D2, SCL/D1, and wiring");
+    }
     
     if (!rtc.begin()) {
-        Serial.println("ERROR: Couldn't find RTC!");
+        Serial.println("ERROR: DS3231 initialization failed (expected I2C address 0x68)");
         rtcReady = false;
         return;
     }

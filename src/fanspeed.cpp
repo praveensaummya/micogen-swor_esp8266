@@ -3,8 +3,8 @@
 #include "../include/nvs_config.h"
 
 // Fan speed variables - defined here
-volatile int targetFanSpeed1 = 50;
-volatile int targetFanSpeed2 = 50;
+volatile int targetFanSpeed1 = 0;
+volatile int targetFanSpeed2 = 0;
 long currentRpm1 = 0;
 long currentRpm2 = 0;
 
@@ -59,7 +59,7 @@ void fanSpeedint() {
     targetFanSpeed2 = saved2;
     Serial.printf("Fan speeds restored from NVS: fan1=%u%% fan2=%u%%\n", saved1, saved2);
   } else {
-    Serial.println("No saved fan speeds in NVS - using defaults (50%/50%)");
+    Serial.println("No saved fan speeds in NVS - using defaults (0%/0%)");
   }
   analogWrite(pwmPin1, targetFanSpeed1);
   analogWrite(pwmPin2, targetFanSpeed2);

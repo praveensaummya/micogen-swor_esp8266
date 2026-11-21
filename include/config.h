@@ -21,7 +21,7 @@
 
 
 // Relay active state: true = active LOW (LOW = ON), false = active HIGH (HIGH = ON)
-#define RELAY_ACTIVE_LOW false
+#define RELAY_ACTIVE_LOW true
 
 // --- TIMEZONE CONFIGURATION ---
 // Timezone offset in seconds (GMT+5:30 for Sri Lanka = 5.5 hours = 19800 seconds)
