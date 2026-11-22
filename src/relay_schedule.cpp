@@ -124,6 +124,13 @@ bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint
     return persistSchedules();
 }
 
+bool relaySchedulePhase(uint8_t relayIndex) {
+    if (relayIndex < MAX_RELAYS) {
+        return phaseIsOn[relayIndex];
+    }
+    return false;
+}
+
 RelayScheduleConfig relayScheduleGet(uint8_t relayIndex) {
     if (relayIndex < MAX_RELAYS) {
         return schedules[relayIndex];

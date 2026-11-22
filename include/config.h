@@ -14,14 +14,14 @@
 #define PCF8574_SCL_PIN D1  // GPIO5
 
 // Motor contoller pins
-#define pwmPin1 12    // D6 on NodeMCU
-#define tachPin1 14     // D5 on NodeMCU
+#define pwmPin1 14    // D5 on NodeMCU
+#define tachPin1 12     // D6 on NodeMCU
 #define pwmPin2 15    // D8 on NodeMCU
 #define tachPin2 13    // D7 on NodeMCU (fan2 RPM)
 
 
 // Relay active state: true = active LOW (LOW = ON), false = active HIGH (HIGH = ON)
-#define RELAY_ACTIVE_LOW true
+#define RELAY_ACTIVE_LOW false
 
 // --- TIMEZONE CONFIGURATION ---
 // Timezone offset in seconds (GMT+5:30 for Sri Lanka = 5.5 hours = 19800 seconds)

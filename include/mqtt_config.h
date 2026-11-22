@@ -16,6 +16,7 @@
 // Relay control topics
 #define MQTT_TOPIC_RELAYS_CONTROL "mushroom_farm/relays/control"
 #define MQTT_TOPIC_RELAYS_STATUS "mushroom_farm/relays/status"
+#define MQTT_TOPIC_RELAYS_STATUS_FULL "mushroom_farm/relays/status/full"
 
 // Time sync topic
 #define MQTT_TOPIC_TIME_SYNC "mushroom_farm/time/sync"
@@ -45,7 +46,7 @@
 // --- MQTT CONNECTION SETTINGS ---
 #define MQTT_KEEPALIVE 60
 #define MQTT_CLEAN_SESSION true
-#define MQTT_RECONNECT_DELAY 5000  // 5 seconds
+#define MQTT_RECONNECT_DELAY 10000  // 10 seconds
 
 // --- MQTT MESSAGE TIMEOUT ---
 #define MQTT_MESSAGE_TIMEOUT 10000  // 10 seconds

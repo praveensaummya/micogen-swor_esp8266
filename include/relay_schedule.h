@@ -46,6 +46,9 @@ bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint
 /** @brief Get a copy of the stored config for one relay */
 RelayScheduleConfig relayScheduleGet(uint8_t relayIndex);
 
+/** @brief Current phase of a scheduled relay (true=ON phase) */
+bool relaySchedulePhase(uint8_t relayIndex);
+
 /**
  * @brief Non-blocking periodic scheduler - call every loop().
  *        Toggles relays between their ON and OFF phases and invokes the

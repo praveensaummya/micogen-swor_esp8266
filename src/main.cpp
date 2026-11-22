@@ -33,14 +33,15 @@ void setRelayState(uint8_t relayIndex, bool state) {
         Serial.printf("Invalid relay index: %u\n", relayIndex);
         return;
     }
-    
-    // Relay polarity is configured by RELAY_ACTIVE_LOW.
-    #if RELAY_ACTIVE_LOW
-    pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
-    #else
-    pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);
-    #endif
-    
+
+    if (relayIndex >= 4) {
+        // P4-P7 are active LOW
+        pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
+    } else {
+        // P0-P3 are active HIGH
+        pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);
+    }
+
     relayStates[relayIndex] = state;
     Serial.printf("Relay %u : %s\n", relayIndex, state ? "ON":"OFF");
 }
@@ -111,7 +112,7 @@ void initializeRelays() {
     pcf8574.pinMode(P0, OUTPUT);
     pcf8574.pinMode(P1, OUTPUT);
     pcf8574.pinMode(P2, OUTPUT);
-    pcf8574.pinMode(P3, OUTPUT);
+    pcf8574.pinMode(P3, OUTPUT);//nothing
     pcf8574.pinMode(P4, OUTPUT);
     pcf8574.pinMode(P5, OUTPUT);
     pcf8574.pinMode(P6, OUTPUT);
@@ -130,11 +131,11 @@ void initializeRelays() {
     // Check PCF8574 initialization status
     if (pcf8574.begin()) {
         Serial.println("PCF8574 initialized successfully");
-        // Start all relays OFF. For this active-HIGH board, LOW means OFF.
-        pcf8574.digitalWrite(P0, HIGH);
-        pcf8574.digitalWrite(P1, HIGH);
-        pcf8574.digitalWrite(P2, HIGH);
-        pcf8574.digitalWrite(P3, HIGH);
+        // Start all relays OFF: P0-P2 active LOW -> HIGH; P3-P7 active HIGH -> LOW.
+        pcf8574.digitalWrite(P0, LOW);
+        pcf8574.digitalWrite(P1, LOW);
+        pcf8574.digitalWrite(P2, LOW);
+        pcf8574.digitalWrite(P3, LOW);
         pcf8574.digitalWrite(P4, HIGH);
         pcf8574.digitalWrite(P5, HIGH);
         pcf8574.digitalWrite(P6, HIGH);
@@ -166,25 +167,15 @@ void checkRelayTimers() {
  * @brief Print current relay status (matching user's pattern)
  */
 void printRelayStatus() {
-    #if RELAY_ACTIVE_LOW
-    bool r1 = pcf8574.digitalRead(P0);
-    bool r2 = !pcf8574.digitalRead(P1);
-    bool r3 = !pcf8574.digitalRead(P2);
-    bool r4 = !pcf8574.digitalRead(P3);
-    bool r5 = !pcf8574.digitalRead(P4);
-    bool r6 = !pcf8574.digitalRead(P5);
-    bool r7 = !pcf8574.digitalRead(P6);
-    bool r8 = !pcf8574.digitalRead(P7);
-    #else
     bool r1 = pcf8574.digitalRead(P0);
     bool r2 = pcf8574.digitalRead(P1);
     bool r3 = pcf8574.digitalRead(P2);
     bool r4 = pcf8574.digitalRead(P3);
-    bool r5 = pcf8574.digitalRead(P4);
-    bool r6 = pcf8574.digitalRead(P5);
-    bool r7 = pcf8574.digitalRead(P6);
-    bool r8 = pcf8574.digitalRead(P7);
-    #endif
+    bool r5 = !pcf8574.digitalRead(P4);
+    bool r6 = !pcf8574.digitalRead(P5);
+    bool r7 = !pcf8574.digitalRead(P6);
+    bool r8 = !pcf8574.digitalRead(P7);
+   
     
     Serial.println("=== Relay Status ===");
     Serial.print("  Relay 1 (P0): "); Serial.println(r1 ? "ON" : "OFF");
@@ -425,6 +416,14 @@ void setup() {
 }
 
 void loop() {
+
+    // Retry WiFi connection to brain every 10s if dropped
+    static unsigned long lastWifiRetry = 0;
+    if (WiFi.status() != WL_CONNECTED && (millis() - lastWifiRetry >= 10000)) {
+        lastWifiRetry = millis();
+        Serial.println("🔄 Retrying WiFi connection to brain...");
+        WiFi.begin(MQTT_BROKER_SSID, MQTT_BROKER_PASSWORD);
+    }
 
     // Update MQTT client
     mqttRelayClient.update();

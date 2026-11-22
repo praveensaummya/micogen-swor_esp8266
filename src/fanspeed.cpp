@@ -3,8 +3,8 @@
 #include "../include/nvs_config.h"
 
 // Fan speed variables - defined here
-volatile int targetFanSpeed1 = 0;
-volatile int targetFanSpeed2 = 0;
+volatile int targetFanSpeed1 = 10;
+volatile int targetFanSpeed2 = 10;
 long currentRpm1 = 0;
 long currentRpm2 = 0;
 
@@ -30,8 +30,8 @@ void IRAM_ATTR countPulse1() {
 // Interrupt with Debounce Logic
 void IRAM_ATTR countPulse2() {
   unsigned long now = micros();
-  // Ignore pulses that happen faster than 1ms (60,000 RPM limit)
-  if (now - lastPulseTime2 > 1000) { 
+  // Stronger debounce for D8 (GPIO15) which is noise-prone
+  if (now - lastPulseTime2 > 2000) { 
     pulseCount2++;
     lastPulseTime2 = now;
   }
@@ -59,7 +59,7 @@ void fanSpeedint() {
     targetFanSpeed2 = saved2;
     Serial.printf("Fan speeds restored from NVS: fan1=%u%% fan2=%u%%\n", saved1, saved2);
   } else {
-    Serial.println("No saved fan speeds in NVS - using defaults (0%/0%)");
+    Serial.println("No saved fan speeds in NVS - using defaults (10%/10%)");
   }
   analogWrite(pwmPin1, targetFanSpeed1);
   analogWrite(pwmPin2, targetFanSpeed2);
@@ -136,6 +136,7 @@ void fanSpeedHandling() {
     int tp2 = pulseCount2; pulseCount2 = 0;
     interrupts();
     long rpm2 = (tp2 * 30)/2;
+    if (rpm2 > 6000) rpm2 = 0; // reject noise spikes
     currentRpm2 = rpm2;
 
     Serial.print("Fan2 RPM: ");
@@ -146,4 +147,24 @@ void fanSpeedHandling() {
 
   }
   
+  // Safety: if a fan is spinning (relay on) but no PWM target set, limit to 10%.
+  // Require sustained high RPM to avoid noise-induced false triggers.
+  static uint8_t highRpmCount1 = 0;
+  static uint8_t highRpmCount2 = 0;
+  if (currentRpm1 > 50 && targetFanSpeed1 == 0) {
+    if (++highRpmCount1 >= 3) {
+      handleFanSpeedCommand(1, 10);
+      highRpmCount1 = 0;
+    }
+  } else {
+    highRpmCount1 = 0;
+  }
+  if (currentRpm2 > 50 && targetFanSpeed2 == 0) {
+    if (++highRpmCount2 >= 3) {
+      handleFanSpeedCommand(2, 10);
+      highRpmCount2 = 0;
+    }
+  } else {
+    highRpmCount2 = 0;
+  }
 }

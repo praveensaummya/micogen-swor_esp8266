@@ -91,6 +91,7 @@ void PicoMqttRelayClient::update() {
     // Periodic status updates
     if (isConnected && (millis() - lastStatusTime > MQTT_PUBLISH_INTERVAL)) {
         publishSystemStatus();
+        publishRelayFullStatus();
         lastStatusTime = millis();
     }
 }
@@ -390,6 +391,38 @@ void PicoMqttRelayClient::publishRelayScheduleStatus() {
     String payload = relayScheduleStatusJson();
     mqttClient->publish(MQTT_TOPIC_RELAYS_SCHEDULE_STATUS, payload);
     Serial.printf("📋 Relay schedule status published: %s\n", payload.c_str());
+}
+
+void PicoMqttRelayClient::publishRelayFullStatus() {
+    if (!isConnected || !mqttClient) {
+        return;
+    }
+
+    JsonDocument doc;
+    JsonArray relays = doc["relays"].to<JsonArray>();
+    unsigned long now = millis();
+    for (uint8_t i = 0; i < MAX_RELAYS; i++) {
+        JsonObject r = relays.add<JsonObject>();
+        r["index"] = i;
+        r["state"] = relayStates[i];
+        unsigned long remaining = 0;
+        if (relayEndTimes[i] > now) {
+            remaining = relayEndTimes[i] - now;
+        }
+        r["remaining_ms"] = remaining;
+
+        RelayScheduleConfig cfg = relayScheduleGet(i);
+        JsonObject sched = r["schedule"].to<JsonObject>();
+        sched["enabled"] = cfg.enabled;
+        sched["on_min"] = cfg.onMinutes;
+        sched["off_min"] = cfg.offMinutes;
+        sched["phase"] = relaySchedulePhase(i) ? "on" : "off";
+    }
+
+    String payload;
+    serializeJson(doc, payload);
+    mqttClient->publish(MQTT_TOPIC_RELAYS_STATUS_FULL, payload);
+    Serial.printf("📋 Relay full status published: %s\n", payload.c_str());
 }
 
 void PicoMqttRelayClient::handleRelayCommand(char * topic, PicoMQTT::IncomingPacket & packet) {

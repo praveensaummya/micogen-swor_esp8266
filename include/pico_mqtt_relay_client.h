@@ -128,6 +128,11 @@ public:
     void publishRelayScheduleStatus();
     
     /**
+     * @brief Publish full relay status (state, remaining pulse time, schedule)
+     */
+    void publishRelayFullStatus();
+    
+    /**
      * @brief Get the last connection time
      * @return Last connection timestamp
      */
