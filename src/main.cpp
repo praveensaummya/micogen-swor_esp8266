@@ -34,12 +34,24 @@ void setRelayState(uint8_t relayIndex, bool state) {
         return;
     }
 
+    bool ok = false;
     if (relayIndex >= 4) {
         // P4-P7 are active LOW
-        pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
+        ok = pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
     } else {
-        // P0-P3 are active HIGH
-        pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);
+        // P0,P1,P3 are active HIGH
+        ok = pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);
+    }
+    if (!ok) {
+        delay(5);
+        if (relayIndex >= 4) {
+            ok = pcf8574.digitalWrite(relayIndex, state ? LOW : HIGH);
+        } else {
+            ok = pcf8574.digitalWrite(relayIndex, state ? HIGH : LOW);
+        }
+        if (!ok) {
+            Serial.printf("⚠️ I2C write failed for relay %u\n", relayIndex);
+        }
     }
 
     relayStates[relayIndex] = state;
@@ -112,7 +124,6 @@ void initializeRelays() {
     pcf8574.pinMode(P0, OUTPUT);
     pcf8574.pinMode(P1, OUTPUT);
     pcf8574.pinMode(P2, OUTPUT);
-    pcf8574.pinMode(P3, OUTPUT);//nothing
     pcf8574.pinMode(P4, OUTPUT);
     pcf8574.pinMode(P5, OUTPUT);
     pcf8574.pinMode(P6, OUTPUT);
@@ -135,7 +146,6 @@ void initializeRelays() {
         pcf8574.digitalWrite(P0, LOW);
         pcf8574.digitalWrite(P1, LOW);
         pcf8574.digitalWrite(P2, LOW);
-        pcf8574.digitalWrite(P3, LOW);
         pcf8574.digitalWrite(P4, HIGH);
         pcf8574.digitalWrite(P5, HIGH);
         pcf8574.digitalWrite(P6, HIGH);
@@ -170,7 +180,6 @@ void printRelayStatus() {
     bool r1 = pcf8574.digitalRead(P0);
     bool r2 = pcf8574.digitalRead(P1);
     bool r3 = pcf8574.digitalRead(P2);
-    bool r4 = pcf8574.digitalRead(P3);
     bool r5 = !pcf8574.digitalRead(P4);
     bool r6 = !pcf8574.digitalRead(P5);
     bool r7 = !pcf8574.digitalRead(P6);
@@ -181,7 +190,6 @@ void printRelayStatus() {
     Serial.print("  Relay 1 (P0): "); Serial.println(r1 ? "ON" : "OFF");
     Serial.print("  Relay 2 (P1): "); Serial.println(r2 ? "ON" : "OFF");
     Serial.print("  Relay 3 (P2): "); Serial.println(r3 ? "ON" : "OFF");
-    Serial.print("  Relay 4 (P3): "); Serial.println(r4 ? "ON" : "OFF");
     Serial.print("  Relay 5 (P4): "); Serial.println(r5 ? "ON" : "OFF");
     Serial.print("  Relay 6 (P5): "); Serial.println(r6 ? "ON" : "OFF");
     Serial.print("  Relay 7 (P6): "); Serial.println(r7 ? "ON" : "OFF");
@@ -333,7 +341,7 @@ void handleTimeRequest() {
 
 void setup() {
     // Initialize Serial
-    Serial.begin(115200);
+     Serial.begin(115200); // disabled to free TX/RX pins
 
     Serial.println("=== ESP8266 Suvo Relay Controller ===");
     
