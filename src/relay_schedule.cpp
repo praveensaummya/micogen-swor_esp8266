@@ -1,5 +1,8 @@
 #include "relay_schedule.h"
 #include "nvs_config.h"
+#include <RTClib.h>
+
+extern uint32_t getRtcUnixTime();
 
 // Stored config (mirrors NVS contents)
 static RelayScheduleConfig schedules[MAX_RELAYS];
@@ -54,6 +57,8 @@ void relayScheduleInit() {
             schedules[i].offMinutes = 20;
             schedules[i].fanIndex = 0;
             schedules[i].fanSpeed = 0;
+            schedules[i].startTime = -1;
+            schedules[i].endTime = -1;
         }
         persistSchedules();  // write a valid header so next boot loads cleanly
     }
@@ -75,7 +80,8 @@ void relayScheduleInit() {
 }
 
 bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint32_t offMinutes,
-                      uint8_t fanIndex, uint8_t fanSpeed) {
+                      uint8_t fanIndex, uint8_t fanSpeed,
+                      int startTime, int endTime) {
     if (!schedulerReady) {
         Serial.println("❌ Relay scheduler not initialized");
         return false;
@@ -98,6 +104,24 @@ bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint
         return false;
     }
 
+    bool timeMode = (startTime >= 0 && endTime >= 0);
+    if (timeMode) {
+        if (startTime > 1439 || endTime > 1439) {
+            Serial.println("❌ Time window must be 0..1439 minutes");
+            return false;
+        }
+        if (startTime == endTime) {
+            Serial.println("❌ Time window start and end must differ");
+            return false;
+        }
+    } else {
+        if (enabled && (onMinutes == 0 || offMinutes == 0 ||
+                        onMinutes > 1440 || offMinutes > 1440)) {
+            Serial.println("❌ Schedule durations must be 1..1440 minutes (24 h)");
+            return false;
+        }
+    }
+
     const uint8_t first = (relayIndex == RELAY_INDEX_ALL) ? 0 : relayIndex;
     const uint8_t last  = (relayIndex == RELAY_INDEX_ALL) ? MAX_RELAYS - 1 : relayIndex;
 
@@ -107,6 +131,8 @@ bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint
         schedules[i].offMinutes = offMinutes;
         schedules[i].fanIndex = fanIndex;
         schedules[i].fanSpeed = fanSpeed;
+        schedules[i].startTime = timeMode ? (int16_t)startTime : -1;
+        schedules[i].endTime = timeMode ? (int16_t)endTime : -1;
         if (enabled) {
             String fanInfo = "";
             if (fanIndex != 0) {
@@ -117,7 +143,12 @@ bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint
                           i, onMinutes, offMinutes, fanInfo.c_str());
             startOnPhase(i);
         } else {
-            Serial.printf("⏱️ Relay %u schedule CLEARED (relay left in current state)\n", i);
+            Serial.printf("⏱️ Relay %u schedule CLEARED - turning relay OFF immediately\n", i);
+            phaseIsOn[i] = false;
+            phaseStartMs[i] = 0;
+            if (applyCallback) {
+                applyCallback(i, false);
+            }
         }
     }
 
@@ -143,14 +174,51 @@ void relayScheduleLoop() {
     if (!schedulerReady) {
         return;
     }
-    unsigned long now = millis();
+
+    uint32_t rtcNow = getRtcUnixTime();
+    bool timeValid = rtcNow >= 1577836800UL;  // after 2020
 
     for (uint8_t i = 0; i < MAX_RELAYS; i++) {
-        if (!schedules[i].enabled || phaseStartMs[i] == 0) {
+        if (!schedules[i].enabled) {
             continue;
         }
 
-        // millis() subtraction is rollover-safe for durations << 49.7 days
+        // Time-window mode
+        if (schedules[i].startTime >= 0 && schedules[i].endTime >= 0) {
+            if (!timeValid) {
+                continue;
+            }
+            DateTime dt(rtcNow);
+            int nowMin = dt.hour() * 60 + dt.minute();
+            bool desired;
+            if (schedules[i].startTime <= schedules[i].endTime) {
+                desired = (nowMin >= schedules[i].startTime && nowMin < schedules[i].endTime);
+            } else {
+                desired = (nowMin >= schedules[i].startTime || nowMin < schedules[i].endTime);
+            }
+
+            if (desired != phaseIsOn[i]) {
+                phaseIsOn[i] = desired;
+                phaseStartMs[i] = millis();
+                if (applyCallback) {
+                    applyCallback(i, desired);
+                }
+                if (desired && schedules[i].fanIndex != 0 && fanSpeedCallback) {
+                    fanSpeedCallback(schedules[i].fanIndex, schedules[i].fanSpeed);
+                }
+                Serial.printf("⏱️ Relay %u time window: %s (now=%02d:%02d, %d-%d)\n",
+                              i, desired ? "ON" : "OFF", dt.hour(), dt.minute(),
+                              schedules[i].startTime, schedules[i].endTime);
+            }
+            continue;
+        }
+
+        // Cycle mode
+        if (phaseStartMs[i] == 0) {
+            continue;
+        }
+
+        unsigned long now = millis();
         unsigned long elapsed = now - phaseStartMs[i];
 
         if (phaseIsOn[i]) {
@@ -187,6 +255,8 @@ String relayScheduleStatusJson() {
         json += ",\"off_min\":" + String(schedules[i].offMinutes);
         json += ",\"fan\":" + String(schedules[i].fanIndex);
         json += ",\"speed\":" + String(schedules[i].fanSpeed);
+        json += ",\"start_time\":" + String(schedules[i].startTime);
+        json += ",\"end_time\":" + String(schedules[i].endTime);
         json += ",\"phase\":\"" + String(phaseIsOn[i] ? "on" : "off") + "\"";
         json += "}";
     }
