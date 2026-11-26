@@ -370,11 +370,13 @@ void PicoMqttRelayClient::handleRelaySchedule(char * topic, PicoMQTT::IncomingPa
     // speed 0..100 % applied every time the ON phase starts
     uint8_t fanIdx = json["fan"] | 0;
     uint8_t fanSpd = json["speed"] | 0;
+    int startTime = json["start_time"].isNull() ? -1 : (int)json["start_time"];
+    int endTime = json["end_time"].isNull() ? -1 : (int)json["end_time"];
 
-    Serial.printf("⏱️ Schedule command: relay=%u enabled=%s on=%u min off=%u min fan=%u speed=%u%%\n",
-                  relayIndex, enabled ? "true" : "false", onMin, offMin, fanIdx, fanSpd);
+    Serial.printf("⏱️ Schedule command: relay=%u enabled=%s on=%u min off=%u min fan=%u speed=%u%% start=%d end=%d\n",
+                  relayIndex, enabled ? "true" : "false", onMin, offMin, fanIdx, fanSpd, startTime, endTime);
 
-    if (relayScheduleSet(relayIndex, enabled, onMin, offMin, fanIdx, fanSpd)) {
+    if (relayScheduleSet(relayIndex, enabled, onMin, offMin, fanIdx, fanSpd, startTime, endTime)) {
         Serial.println("💾 Schedule saved to NVS (EEPROM)");
         // Confirm with the full current config so the brain/cloud sees the result
         publishRelayScheduleStatus();

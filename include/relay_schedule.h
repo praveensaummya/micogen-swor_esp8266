@@ -14,11 +14,13 @@
  */
 #pragma pack(push, 1)
 struct RelayScheduleConfig {
-    bool enabled;          // true = periodic cycling active for this relay
-    uint32_t onMinutes;    // ON duration in minutes (1..1440)
-    uint32_t offMinutes;   // OFF duration in minutes (1..1440)
+    bool enabled;          // true = schedule active for this relay
+    uint32_t onMinutes;    // ON duration in minutes (cycle mode)
+    uint32_t offMinutes;   // OFF duration in minutes (cycle mode)
     uint8_t fanIndex;      // fan to speed up on ON phase: 0 = none, 1/2 = fan, 255 = both
     uint8_t fanSpeed;      // target speed % (0..100) applied when the ON phase starts
+    int16_t startTime;     // time-window mode: minutes since midnight UTC, -1 = disabled
+    int16_t endTime;       // time-window mode: minutes since midnight UTC, -1 = disabled
 };
 #pragma pack(pop)
 
@@ -41,7 +43,8 @@ void relayScheduleInit();
  * @return true if parameters valid
  */
 bool relayScheduleSet(uint8_t relayIndex, bool enabled, uint32_t onMinutes, uint32_t offMinutes,
-                      uint8_t fanIndex = 0, uint8_t fanSpeed = 0);
+                      uint8_t fanIndex = 0, uint8_t fanSpeed = 0,
+                      int startTime = -1, int endTime = -1);
 
 /** @brief Get a copy of the stored config for one relay */
 RelayScheduleConfig relayScheduleGet(uint8_t relayIndex);

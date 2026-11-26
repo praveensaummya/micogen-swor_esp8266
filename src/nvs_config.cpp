@@ -4,7 +4,7 @@
 namespace NvsConfig {
 
 static const uint32_t SCHED_MAGIC = 0x524C5354UL;   // 'RLST'
-static const uint8_t  SCHED_VERSION = 2;
+static const uint8_t  SCHED_VERSION = 3;
 static const uint32_t FANS_MAGIC = 0x46414E53UL;    // 'FANS'
 static const uint8_t  FANS_VERSION = 1;
 static const int EEPROM_REGION_SIZE = 256;
